@@ -20,6 +20,7 @@ let engineGame = false;
 let cameraStream = null;
 let dialogAction = null;
 let puzzleActive = false;
+let initialFen = game.fen();
 
 const pieceGlyph = {
   wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙',
@@ -178,6 +179,10 @@ function updateGameInfo() {
   }
   $('move-list').innerHTML = moveRows.length ? moveRows.join('') : '<p class="empty-state">Your moves will appear here.</p>';
   $('move-list').scrollTop = $('move-list').scrollHeight;
+  const takenByWhite = history.filter(m => m.color === 'w' && m.captured).map(m => pieceGlyph['b' + m.captured]);
+  const takenByBlack = history.filter(m => m.color === 'b' && m.captured).map(m => pieceGlyph['w' + m.captured]);
+  $('captured-white').textContent = takenByWhite.join(' ') || '—';
+  $('captured-black').textContent = takenByBlack.join(' ') || '—';
   $('position-status').textContent = game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check' : 'In play';
   $('white-subtitle').textContent = orientation === 'white' ? 'You' : 'Black side';
   $('black-subtitle').textContent = orientation === 'white' ? (engineGame ? 'Stockfish opponent' : 'Opponent') : 'You';
@@ -283,6 +288,52 @@ async function playEngineMove() {
   }
 }
 
+
+async function reviewGame() {
+  if (mode === 'fair' && !game.isGameOver()) {
+    $('position-explanation').textContent = 'Game review is available after the competitive game has ended.';
+    return;
+  }
+  const moves = game.history({ verbose: true });
+  if (!moves.length) {
+    $('position-explanation').textContent = 'Play or import a game before requesting a move review.';
+    return;
+  }
+  const button = $('review-game');
+  button.disabled = true;
+  $('candidate-list').innerHTML = '<p class="muted">Reviewing every move with Stockfish…</p>';
+  const replay = new Chess(initialFen);
+  const rows = [];
+  const whiteScore = (line, turn) => {
+    if (!line) return 0;
+    const value = line.type === 'mate' ? Math.sign(line.score) * 100000 : line.score;
+    return turn === 'w' ? value : -value;
+  };
+  try {
+    let before = await engine.analyse(replay.fen(), { depth: 9, multiPV: 1 });
+    for (let i = 0; i < moves.length; i++) {
+      const move = moves[i];
+      replay.move({ from: move.from, to: move.to, promotion: move.promotion });
+      const after = await engine.analyse(replay.fen(), { depth: 9, multiPV: 1 });
+      const beforeCp = whiteScore(before.lines[0], move.color);
+      const afterCp = whiteScore(after.lines[0], replay.turn());
+      const loss = Math.max(0, move.color === 'w' ? beforeCp - afterCp : afterCp - beforeCp);
+      const grade = classifyMove(loss);
+      rows.push({ san: move.san, number: Math.floor(i / 2) + 1, color: move.color, grade, loss, before: beforeCp, after: afterCp });
+      $('candidate-list').innerHTML = '<p class="muted">Reviewed ' + (i + 1) + ' / ' + moves.length + ' moves…</p>';
+      before = after;
+    }
+    $('candidate-list').innerHTML = rows.map(row => '<div class="review-row"><span>' + row.number + (row.color === 'w' ? '.' : '…') + ' ' + row.san + '</span><strong>' + row.grade + '</strong><small>' + (row.before / 100).toFixed(2) + ' → ' + (row.after / 100).toFixed(2) + '</small></div>').join('');
+    const counts = rows.reduce((acc, row) => (acc[row.grade] = (acc[row.grade] || 0) + 1, acc), {});
+    $('position-explanation').textContent = 'Engine review completed at depth 9. ' + Object.entries(counts).map(([name, count]) => count + ' ' + name.toLowerCase()).join(', ') + '. Scores are approximate shallow-search comparisons and may change at greater depth.';
+  } catch (error) {
+    $('position-explanation').textContent = 'Game review failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+$('review-game').addEventListener('click', reviewGame);
+
 function finishGame() {
   engineGame = false;
   recordGame();
@@ -294,6 +345,7 @@ function finishGame() {
 
 function resetGame() {
   game.reset();
+  initialFen = game.fen();
   redoStack = [];
   selected = null; legalTargets = [];
   engineGame = false; puzzleActive = false;
@@ -314,8 +366,8 @@ $('dialog-confirm').addEventListener('click', event => {
   const value = $('dialog-input').value.trim();
   if (!value) return;
   try {
-    if (dialogAction === 'fen') game.load(value);
-    else if (dialogAction === 'pgn') { game.reset(); game.loadPgn(value); }
+    if (dialogAction === 'fen') { game.load(value); initialFen = game.fen(); }
+    else if (dialogAction === 'pgn') { game.reset(); initialFen = game.fen(); game.loadPgn(value); }
     redoStack = []; selected = null; legalTargets = [];
     $('text-dialog').close();
     clearAnalysis(); renderAll();
@@ -399,6 +451,7 @@ $('hint-button').addEventListener('click', async () => {
 $('puzzle-button').addEventListener('click', () => {
   if (mode === 'fair') return;
   game.load('7k/8/5KQ1/8/8/8/8/8 w - - 0 1');
+  initialFen = game.fen();
   engineGame = false; puzzleActive = true; redoStack = [];
   clearAnalysis(); renderAll();
   $('best-move').textContent = 'White to move';
