@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10151c" />
+  <meta name="description" content="A local-first chess training and analysis workspace powered by Stockfish." />
+  <title>Chess AI Assistant</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Chess AI Assistant home"><span class="brand-mark">♞</span><span>CHESS<span class="brand-accent">LAB</span></span></a>
+      <nav class="mode-tabs" aria-label="Application mode">
+        <button class="mode-tab active" data-mode="analysis">Analysis</button>
+        <button class="mode-tab" data-mode="training">Training</button>
+        <button class="mode-tab" data-mode="fair">Live fair-play</button>
+      </nav>
+      <div class="top-actions">
+        <span class="engine-indicator" id="engine-status"><i></i> Engine loading</span>
+        <button class="icon-button" id="flip-board" title="Flip board" aria-label="Flip board">⇅</button>
+        <button class="icon-button" id="settings-open" title="Settings" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+    <main class="workspace">
+      <section class="board-column">
+        <div class="player-card opponent-card"><div class="avatar">♚</div><div><strong>Black</strong><small id="black-subtitle">Opponent</small></div><span class="player-turn" id="black-turn"></span></div>
+        <div class="board-shell">
+          <div class="board-coordinates files-top" id="files-top"></div>
+          <div class="board-row">
+            <div class="board-coordinates ranks-left" id="ranks-left"></div>
+            <div class="chessboard" id="board" role="grid" aria-label="Chessboard"></div>
+            <div class="board-coordinates ranks-right" id="ranks-right"></div>
+          </div>
+          <div class="board-coordinates files-bottom" id="files-bottom"></div>
+        </div>
+        <div class="player-card user-card"><div class="avatar">♔</div><div><strong>White</strong><small id="white-subtitle">You</small></div><span class="player-turn" id="white-turn"></span></div>
+        <div class="board-toolbar">
+          <button class="tool-button" id="undo" title="Undo">↶ <span>Undo</span></button>
+          <button class="tool-button" id="redo" title="Redo">↷ <span>Redo</span></button>
+          <button class="tool-button" id="new-game">＋ <span>New game</span></button>
+          <button class="tool-button" id="copy-fen">▣ <span>Copy FEN</span></button>
+        </div>
+        <div class="import-row">
+          <button class="text-button" id="import-fen">Import FEN</button>
+          <button class="text-button" id="import-pgn">Import PGN</button>
+          <button class="text-button" id="export-pgn">Export PGN</button>
+          <input type="file" id="pgn-file" accept=".pgn,.txt" hidden />
+        </div>
+        <section class="moves-card">
+          <div class="section-heading"><div><span class="eyebrow">GAME RECORD</span><h2>Move history</h2></div><span class="move-count" id="move-count">0 plies</span></div>
+          <div class="move-list" id="move-list"><p class="empty-state">Your moves will appear here.</p></div>
+        </section>
+      </section>
+      <aside class="analysis-column">
+        <section class="assistant-card">
+          <div class="section-heading"><div><span class="eyebrow">ENGINE INSIGHT</span><h1>Chess assistant</h1></div><span class="live-pill"><i></i> LIVE</span></div>
+          <div class="evaluation-row"><div class="eval-meter"><div class="eval-fill" id="eval-fill"></div></div><div class="eval-value" id="eval-value">—</div></div>
+          <div class="best-move-panel">
+            <div class="eyebrow">RECOMMENDED MOVE</div>
+            <div class="best-move" id="best-move">Waiting for engine</div>
+            <p id="best-move-detail">Make a move or start position analysis.</p>
+          </div>
+          <div class="candidate-section"><div class="subheading">Candidate lines <span id="depth-label">Depth —</span></div><div id="candidate-list" class="candidate-list"><p class="muted">Engine lines will appear here.</p></div></div>
+          <div class="insight-block"><div class="subheading">Position explanation</div><p id="position-explanation">The assistant will explain the position after the engine has analysed it.</p></div>
+          <div class="insight-grid">
+            <div class="insight-tile"><span class="tile-icon">◈</span><div><small>Position</small><strong id="position-status">Unanalysed</strong></div></div>
+            <div class="insight-tile"><span class="tile-icon">⌁</span><div><small>Side to move</small><strong id="side-to-move">White</strong></div></div>
+          </div>
+          <button class="primary-button" id="analyse-position">Analyse position <span>→</span></button>
+        </section>
+        <section class="training-card" id="training-panel">
+          <div class="section-heading"><div><span class="eyebrow">PRACTICE</span><h2>Training setup</h2></div><span class="training-icon">♟</span></div>
+          <label class="field-label" for="difficulty">Engine challenge</label>
+          <select id="difficulty"><option value="2">Beginner</option><option value="5">Club player</option><option value="8" selected>~1500 challenge (approx.)</option><option value="12">Advanced</option><option value="20">Full strength</option></select>
+          <p class="fine-print">The 1500 setting is an approximate training preset, not an officially measured Elo rating. Actual strength varies by device, time and position.</p>
+          <button class="secondary-button" id="play-engine">Play against engine</button>
+        </section>
+        <section class="tools-card">
+          <div class="section-heading"><div><span class="eyebrow">POSITION TOOLS</span><h2>Quick access</h2></div></div>
+          <div class="quick-actions">
+            <button id="hint-button">✧ <span>Give me a hint</span></button>
+            <button id="camera-button">◎ <span>Camera preview</span></button>
+            <button id="puzzle-button">◇ <span>Tactical puzzle</span></button>
+          </div>
+          <video id="camera-preview" autoplay playsinline muted hidden></video>
+          <p class="fine-print" id="camera-note" hidden>Camera preview only. Automatic piece recognition is not enabled; confirm every physical move manually.</p>
+          <div class="fair-note" id="fair-note" hidden>Live fair-play mode records moves but hides engine recommendations until you finish the game.</div>
+        </section>
+      </aside>
+    </main>
+    <footer class="footer"><span>CHESSLAB · Local-first chess training</span><span>Stockfish 19 · WASM · No paid API</span></footer>
+  </div>
+  <dialog id="text-dialog" class="modal"><form method="dialog"><div class="modal-heading"><h2 id="dialog-title">Import position</h2><button class="icon-button" value="cancel" aria-label="Close">×</button></div><textarea id="dialog-input" rows="6" placeholder="Paste FEN or PGN here..."></textarea><div class="modal-actions"><button class="secondary-button" value="cancel">Cancel</button><button class="primary-button" id="dialog-confirm" value="default">Continue</button></div></form></dialog>
+  <dialog id="settings-dialog" class="modal"><form method="dialog"><div class="modal-heading"><h2>Engine settings</h2><button class="icon-button" value="cancel" aria-label="Close">×</button></div><label class="field-label" for="engine-depth">Analysis depth <output id="depth-output">16</output></label><input id="engine-depth" type="range" min="8" max="24" value="16" /><label class="field-label" for="engine-lines">Candidate lines</label><select id="engine-lines"><option>1</option><option selected>3</option><option>5</option></select><p class="fine-print">Deeper searches take longer. Analysis runs in a separate worker so the board remains responsive.</p><div class="modal-actions"><button class="primary-button" value="cancel">Done</button></div></form></dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
