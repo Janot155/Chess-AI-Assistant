@@ -32,10 +32,13 @@ Import this repository into Vercel and use the default Vite settings:
 - FEN and PGN import/export.
 - Stockfish 19 lite single-threaded WASM in a Web Worker; depth and MultiPV controls.
 - Engine candidate lines, centipawn/mate score display and principal variation.
+- Per-move post-game review with before/after engine evaluations and approximate move labels.
+- Captured-piece tracking and a tactical mate-in-one practice position.
 - Training preset with adjustable Stockfish Skill Level. The “~1500” preset is a practice approximation, not an independently measured Elo rating.
 - Fair-play mode hides live engine recommendations and permits review after the game is finished.
 - Camera preview is optional. This release does not claim automatic physical-piece recognition; use manual move entry or FEN/PGN when recording a real board.
 - Settings and basic practice counters saved in localStorage.
+- A service worker caches the app shell and Stockfish assets after the first successful online load.
 
 ## Engine note
 
@@ -48,9 +51,13 @@ Stockfish is GPL-3.0. chess.js is BSD-2-Clause. Review the licenses of dependenc
 ## Known limitations in this first release
 
 - Automatic webcam board/piece recognition is not implemented. Camera preview is provided only; uncertain moves are never silently applied.
-- Move quality classification across a whole game requires a before/after engine pass. The initial release exposes the classifier helper but does not yet present per-move accuracy labels.
+- Move review uses a relatively shallow depth-9 pass for speed; classifications are approximate and can change with deeper analysis.
 - Opening names are identified from a small set of common SAN move prefixes; this is not a full ECO opening book.
 - Tactical/positional explanations are concise heuristics built around the engine's actual best line, not a separate trained language model.
+
+## Tests
+
+Run the chess rules tests with `npm test`. They cover castling, en passant, promotion, checkmate, FEN and PGN round-tripping.
 
 ## Fair play
 
