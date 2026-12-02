@@ -280,6 +280,7 @@ async function playEngineMove() {
     const move = uciToMove(result.bestmove);
     if (!move) return;
     game.move(move);
+    recordMove();
     renderAll();
     if (game.isGameOver()) finishGame();
     else if (mode !== 'fair') analysePosition();
