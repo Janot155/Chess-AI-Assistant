@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { ChessEngine } from './engine.js';
-import { uciToMove, pvToSan, formatScore, positionLabel, explainPosition, detectOpening } from './assistant.js';
+import { uciToMove, pvToSan, formatScore, positionLabel, explainPosition, detectOpening, classifyMove } from './assistant.js';
+import './style.css';
 import { getState, saveState, recordGame, recordMove, recordPuzzle } from './storage.js';
 
 const $ = id => document.getElementById(id);
@@ -248,12 +249,14 @@ async function analysePosition() {
       onInfo: (info, lines) => {
         $('depth-label').textContent = 'Depth ' + info.depth;
         const sorted = lines;
+        if (mode === 'fair' && !game.isGameOver()) return;
         if (sorted.length) {
           $('eval-value').textContent = formatScore(sorted[0], game.turn());
           $('candidate-list').innerHTML = sorted.map((line, i) => '<div class="candidate-row"><span class="candidate-index">' + (i + 1) + '</span><strong>' + (line.pv?.[0] || '—') + '</strong><span class="candidate-score">' + formatScore(line, game.turn()) + '</span><small>' + pvToSan(game, line.pv) + '</small></div>').join('');
         }
       }
     });
+    if (mode === 'fair' && !game.isGameOver()) { clearAnalysis(); $('best-move').textContent = 'Fair-play mode active'; $('best-move-detail').textContent = 'Recommendations are hidden until the game ends.'; return; }
     renderAnalysis(result);
   } catch (error) {
     $('best-move').textContent = 'Engine error';
@@ -358,6 +361,7 @@ document.querySelectorAll('.mode-tab').forEach(button => button.addEventListener
   document.querySelectorAll('.mode-tab').forEach(b => b.classList.toggle('active', b === button));
   $('training-panel').hidden = mode === 'fair';
   $('fair-note').hidden = mode !== 'fair';
+  if (mode === 'fair' && !game.isGameOver()) engine.stop();
   $('analyse-position').textContent = mode === 'fair' ? 'Review finished game' : 'Analyse position →';
   if (mode === 'fair' && !game.isGameOver()) {
     $('best-move').textContent = 'Fair-play mode active';
