@@ -212,7 +212,7 @@ function renderAnalysis(result, fenTurn = game.turn()) {
   $('eval-value').textContent = score;
   const cp = top.type === 'mate' ? (top.score > 0 ? 8 : -8) : top.score / 100;
   const whiteScore = fenTurn === 'w' ? cp : -cp;
-  $('eval-fill').style.height = Math.max(4, Math.min(96, 50 + whiteScore * 8)) + '%';
+  $('eval-fill').style.width = Math.max(4, Math.min(96, 50 + whiteScore * 8)) + '%';
   const move = uciToMove(result.bestmove);
   let san = result.bestmove;
   if (move) {
@@ -228,7 +228,7 @@ function renderAnalysis(result, fenTurn = game.turn()) {
     return '<div class="candidate-row"><span class="candidate-index">' + (index + 1) + '</span><strong>' + (line.pv?.[0] || '—') + '</strong><span class="candidate-score">' + scoreText + '</span><small>' + (pv || 'No principal variation') + '</small></div>';
   }).join('');
   $('position-status').textContent = positionLabel(top, fenTurn);
-  $('position-explanation').textContent = explainPosition(game, result.bestmove, engineLines);
+  $('position-explanation').textContent = explainPosition(game, result.bestmove, engineLines) + ' Opening: ' + detectOpening(game.history({ verbose: true })) + '.';
 }
 
 async function analysePosition() {
@@ -425,4 +425,5 @@ $('camera-button').addEventListener('click', async () => {
 window.addEventListener('beforeunload', () => cameraStream?.getTracks().forEach(track => track.stop()));
 
 renderAll();
+if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline cache unavailable', error));
 engine.init().then(ok => { if (ok && mode !== 'fair') analysePosition(); });
