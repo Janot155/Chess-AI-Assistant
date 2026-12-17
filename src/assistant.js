@@ -40,24 +40,36 @@ export function positionLabel(line, turn = 'w') {
   return 'Approximately equal';
 }
 
-export function explainPosition(game, best, lines) {
-  if (!best) return 'The engine has not returned a principal variation yet.';
-  const move = uciToMove(best);
-  const piece = move ? game.get(move.from) : null;
-  const legal = move ? game.moves({ square: move.from, verbose: true }).find(m => m.to === move.to) : null;
-  const reasons = [];
-  if (legal?.captured) reasons.push('wins material by capturing the ' + PIECE_NAMES[legal.captured] + '.');
-  if (legal?.san?.includes('+')) reasons.push('gives check and makes the opponent respond to a direct threat.');
-  if (legal?.san?.includes('#')) reasons.push('delivers checkmate.');
-  if (piece?.type === 'n' || piece?.type === 'b') reasons.push('develops or repositions a minor piece toward more active squares.');
-  if (piece?.type === 'r') reasons.push('improves rook activity and may contest an open or semi-open file.');
-  if (piece?.type === 'p') reasons.push('changes the pawn structure and can gain space or open lines.');
-  if (piece?.type === 'q') reasons.push('uses the queen to create pressure; check that it cannot be chased or trapped.');
-  if (!reasons.length) reasons.push('is the engine’s top choice in this position after its current search.');
-  const alternatives = lines.slice(1, 3).map(line => pvToSan(game, line.pv)).filter(Boolean);
-  return 'Stockfish prefers ' + (legal?.san || best) + ': ' + reasons.join(' ') +
-    (alternatives.length ? ' Other candidate continuations: ' + alternatives.join(' · ') + '.' : '') +
-    ' The principal variation is a calculated line, not a guarantee that every reply will be played.';
+export function explainPosition(game,best,lines) {
+  if(!best)return 'Stockfish has not returned a complete principal variation yet.';
+  const move=uciToMove(best), piece=move?game.get(move.from):null;
+  const legal=move?game.moves({square:move.from,verbose:true}).find(m=>m.to===move.to&&(!move.promotion||m.promotion===move.promotion)):null;
+  if(!legal)return 'Stockfish recommends '+best+', but it could not be matched to the current legal moves. Run analysis again after the position changes.';
+  const reasons=[];
+  if(legal.captured)reasons.push('captures a '+PIECE_NAMES[legal.captured]+' and wins material immediately.');
+  if(legal.flags?.includes('e'))reasons.push('uses en passant to remove the adjacent pawn.');
+  if(legal.flags?.includes('k')||legal.flags?.includes('q'))reasons.push('castles, bringing the king toward safety and activating a rook.');
+  if(legal.promotion)reasons.push('promotes the pawn to a '+PIECE_NAMES[legal.promotion]+'.');
+  if(legal.san?.includes('#'))reasons.push('is checkmate: the opponent has no legal reply.');
+  else if(legal.san?.includes('+'))reasons.push('gives check and forces the opponent to respond to the king threat.');
+  if(piece?.type==='n')reasons.push('moves the knight to a new outpost; compare that square with the opponent’s pawn and piece control.');
+  if(piece?.type==='b')reasons.push('improves the bishop’s diagonal activity and may increase pressure on the centre or king.');
+  if(piece?.type==='r')reasons.push('improves rook activity, often by contesting a file or supporting a passed pawn.');
+  if(piece?.type==='p')reasons.push('changes the pawn structure; check which squares become weaker and which lines open.');
+  if(piece?.type==='q')reasons.push('uses the queen to create threats; verify that it cannot be chased or trapped.');
+  if(!reasons.length)reasons.push('is Stockfish’s top move after the current search, balancing tactics and the resulting position.');
+  const next=new Chess(game.fen());
+  try{next.move({from:move.from,to:move.to,promotion:move.promotion||'q'});}catch{}
+  const replies=next.moves({verbose:true});
+  const checks=replies.filter(reply=>reply.san?.includes('+')||reply.san?.includes('#'));
+  const material={p:1,n:3,b:3,r:5,q:9},totals={w:0,b:0};
+  game.board().flat().filter(Boolean).forEach(item=>{totals[item.color]+=material[item.type]||0;});
+  const balance=totals.w-totals.b;
+  const materialText=Math.abs(balance)<1?'Material is currently level.':(balance>0?'White':'Black')+' is ahead by about '+Math.abs(balance)+' material points.';
+  const alternatives=lines.slice(1,3).map(line=>pvToSan(game,line.pv)).filter(Boolean);
+  return 'Stockfish prefers '+legal.san+': '+reasons.join(' ')+' '+materialText+
+    (alternatives.length?' Other candidate lines: '+alternatives.join(' · ')+'.':'')+
+    ' After this move, the opponent has '+replies.length+' legal replies'+(checks.length?(', including '+checks.length+' checking option'+(checks.length===1?'':'s')):'')+'. Principal variations are calculated examples, not guarantees; verify the opponent’s strongest reply.';
 }
 
 export function detectOpening(history) {
