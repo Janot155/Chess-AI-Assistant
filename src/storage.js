@@ -1,5 +1,5 @@
 const KEY = 'chesslab-v1';
-const defaults = { depth: 16, multiPV: 3, difficulty: 8, orientation: 'white', games: 0, moves: 0, puzzlesSolved: 0, recentMistakes: [] };
+const defaults = { depth: 16, multiPV: 3, difficulty: 8, orientation: 'white', playerColor: 'w', showArrows: true, showAltArrows: false, games: 0, moves: 0, puzzlesSolved: 0, recentMistakes: [] };
 
 export function loadState() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
