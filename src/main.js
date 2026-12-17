@@ -259,7 +259,10 @@ function updateGameInfo() {
 }
 
 function renderAll() {
+  engineLines=[]; engineBest=null; selectedLineIndex=0;
   renderBoard();
+  updateMoveArrows();
+  $('apply-best-move').disabled=true;
   updateGameInfo();
   $('position-explanation').textContent = 'Position changed. Run analysis for fresh engine lines.';
   $('best-move').textContent = 'Analysing…';
@@ -344,10 +347,12 @@ async function analysePosition() {
   $('best-move').textContent = 'Thinking…';
   try {
     const settings = getState();
-    const result = await engine.analyse(game.fen(), {
+    const analysedFen=game.fen();
+    const result = await engine.analyse(analysedFen, {
       depth: settings.depth,
       multiPV: settings.multiPV,
       onInfo: (info, lines) => {
+        if(analysedFen!==game.fen()) return;
         $('depth-label').textContent = 'Depth ' + info.depth;
         const sorted = lines;
         if (mode === 'fair' && !game.isGameOver()) return;
@@ -359,6 +364,7 @@ async function analysePosition() {
         }
       }
     });
+    if(analysedFen!==game.fen()) return;
     if (mode === 'fair' && !game.isGameOver()) { clearAnalysis(); $('best-move').textContent = 'Fair-play mode active'; $('best-move-detail').textContent = 'Recommendations are hidden until the game ends.'; return; }
     renderAnalysis(result);
   } catch (error) {
@@ -373,8 +379,10 @@ async function analysePosition() {
 
 async function playEngineMove() {
   if (!engineGame || game.isGameOver() || game.turn()===playerColor) return;
+  const engineFen=game.fen();
   try {
-    const result = await engine.analyse(game.fen(), { depth: 12, multiPV: 1, skill: Number($('difficulty').value) });
+    const result = await engine.analyse(engineFen, { depth: 12, multiPV: 1, skill: Number($('difficulty').value) });
+    if(!engineGame || game.fen()!==engineFen || game.turn()===playerColor) return;
     const move = uciToMove(result.bestmove);
     if (!move) return;
     game.move(move);
@@ -436,6 +444,7 @@ $('review-game').addEventListener('click', reviewGame);
 function finishGame() {
   engineGame = false;
   recordGame();
+  renderBoard();
   const result = game.isCheckmate() ? (game.turn() === 'w' ? 'Black wins by checkmate.' : 'White wins by checkmate.') : 'The game is drawn.';
   $('best-move').textContent = result;
   $('best-move-detail').textContent = 'Game finished. You can now review the position with the engine.';
