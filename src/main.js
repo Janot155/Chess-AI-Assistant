@@ -8,7 +8,11 @@ const $ = id => document.getElementById(id);
 const game = new Chess();
 const engine = new ChessEngine();
 let mode = 'analysis';
-let orientation = getState().orientation || 'white';
+let playerColor = getState().playerColor || 'w';
+let orientation = getState().orientation || (playerColor === 'w' ? 'white' : 'black');
+let showArrows = getState().showArrows !== false;
+let showAltArrows = Boolean(getState().showAltArrows);
+let selectedLineIndex = 0;
 let selected = null;
 let legalTargets = [];
 let lastMove = null;
@@ -41,6 +45,58 @@ function squareOrder() {
   const ranks = orientation === 'white' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
   const cols = orientation === 'white' ? files : [...files].reverse();
   return { ranks, cols };
+}
+
+function squarePoint(square) {
+  const fileIndex = files.indexOf(square[0]);
+  const rank = Number(square[1]);
+  const col = orientation === 'white' ? fileIndex : 7 - fileIndex;
+  const row = orientation === 'white' ? 8 - rank : rank - 1;
+  return { x: col * 100 + 50, y: row * 100 + 50 };
+}
+
+function updateMoveArrows() {
+  const boardEl = $('board');
+  if (!boardEl) return;
+  boardEl.querySelector('.move-arrows')?.remove();
+  if (!showArrows || !engineLines.length) return;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 800 800');
+  svg.setAttribute('class', 'move-arrows');
+  svg.setAttribute('aria-hidden', 'true');
+  const defs = document.createElementNS(svgNS, 'defs');
+  for (const [id, fill, width] of [['arrow-head-best','#a8ef78','5'],['arrow-head-alt','#f3c66b','4.5']]) {
+    const marker = document.createElementNS(svgNS, 'marker');
+    marker.setAttribute('id', id); marker.setAttribute('viewBox', '0 0 10 10');
+    marker.setAttribute('refX', '8'); marker.setAttribute('refY', '5');
+    marker.setAttribute('markerWidth', width); marker.setAttribute('markerHeight', width);
+    marker.setAttribute('orient', 'auto-start-reverse');
+    const head = document.createElementNS(svgNS, 'path');
+    head.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+    head.setAttribute('fill', fill); marker.append(head); defs.append(marker);
+  }
+  svg.append(defs);
+  const chosen = engineLines[selectedLineIndex] || engineLines[0];
+  const lines = [chosen];
+  if (showAltArrows) engineLines.forEach((line,index)=>{ if(line!==chosen && index!==selectedLineIndex) lines.push(line); });
+  const drawn = new Set();
+  lines.forEach((line,index)=>{
+    const move = uciToMove(line?.pv?.[0]);
+    if(!move || drawn.has(move.from+move.to)) return;
+    drawn.add(move.from+move.to);
+    const from=squarePoint(move.from), to=squarePoint(move.to), alt=index>0;
+    const lineEl=document.createElementNS(svgNS,'line');
+    lineEl.setAttribute('x1',String(from.x)); lineEl.setAttribute('y1',String(from.y));
+    lineEl.setAttribute('x2',String(to.x)); lineEl.setAttribute('y2',String(to.y));
+    lineEl.setAttribute('class','move-arrow'+(alt?' alternative':' best'));
+    lineEl.setAttribute('marker-end',alt?'url(#arrow-head-alt)':'url(#arrow-head-best)');
+    const dot=document.createElementNS(svgNS,'circle');
+    dot.setAttribute('cx',String(from.x)); dot.setAttribute('cy',String(from.y));
+    dot.setAttribute('r',alt?'17':'21'); dot.setAttribute('class','arrow-start'+(alt?' alternative':' best'));
+    svg.append(lineEl,dot);
+  });
+  boardEl.append(svg);
 }
 
 function renderCoordinates() {
@@ -108,6 +164,7 @@ function renderBoard() {
   }
   boardEl.replaceChildren(frag);
   renderCoordinates();
+  updateMoveArrows();
   updateGameInfo();
 }
 
@@ -128,8 +185,12 @@ function onSquareClick(square) {
   renderBoard();
 }
 
-function attemptMove(from, to) {
-  if (mode === 'fair' && engineGame) return;
+function attemptMove(from,to) {
+  if(mode==='fair' && engineGame) return;
+  if(engineGame && game.turn()!==playerColor) {
+    $('best-move-detail').textContent='Wait for Stockfish to finish its move.';
+    return;
+  }
   const piece = game.get(from);
   if (!piece || piece.color !== game.turn()) {
     selected = null; legalTargets = []; renderBoard(); return;
@@ -156,7 +217,7 @@ function attemptMove(from, to) {
         $('best-move-detail').textContent = 'Not quite. Try another move.';
       }
     }
-    if (engineGame && game.turn() === 'b' && !game.isGameOver()) setTimeout(playEngineMove, 150);
+    if (engineGame && game.turn() !== playerColor && !game.isGameOver()) setTimeout(playEngineMove, 150);
     else if (mode !== 'fair' && !game.isGameOver()) analysePosition();
     if (game.isGameOver()) finishGame();
   } catch (error) {
@@ -167,8 +228,19 @@ function attemptMove(from, to) {
 function updateGameInfo() {
   const turn = game.turn();
   $('side-to-move').textContent = turn === 'w' ? 'White' : 'Black';
-  $('white-turn').classList.toggle('active', turn === 'w');
-  $('black-turn').classList.toggle('active', turn === 'b');
+  const topColor = orientation === 'white' ? 'b' : 'w';
+  const bottomColor = topColor === 'w' ? 'b' : 'w';
+  const playerName = color => color === playerColor ? (color === 'w' ? 'You · White' : 'You · Black') : (color === 'w' ? 'White' : 'Black');
+  const playerSubtitle = color => engineGame && color !== playerColor ? 'Stockfish opponent' : color === playerColor ? 'Your side' : 'Opponent side';
+  const paintPlayerCard = (prefix,color) => {
+    const isWhite=color==='w';
+    $(prefix+'-avatar').textContent=isWhite?'♔':'♚';
+    $(prefix+'-label').textContent=playerName(color);
+    $(prefix+'-subtitle').textContent=playerSubtitle(color);
+    $(prefix+'-turn').classList.toggle('active',turn===color);
+  };
+  paintPlayerCard('top-player',topColor);
+  paintPlayerCard('bottom-player',bottomColor);
   $('move-count').textContent = game.history().length + ' plies';
   $('undo').disabled = game.history().length === 0;
   $('redo').disabled = redoStack.length === 0;
@@ -199,10 +271,37 @@ function renderAll() {
 }
 
 function clearAnalysis() {
-  engineLines = []; engineBest = null;
-  $('eval-value').textContent = '—';
-  $('eval-fill').style.height = '50%';
-  $('candidate-list').innerHTML = '<p class="muted">Engine lines will appear here.</p>';
+  engineLines=[]; engineBest=null; selectedLineIndex=0;
+  $('eval-value').textContent='—';
+  $('eval-fill').style.width='50%';
+  $('candidate-list').innerHTML='<p class="muted">Engine lines will appear here.</p>';
+  $('apply-best-move').disabled=true;
+  updateMoveArrows();
+}
+
+function firstMoveSan(line) {
+  const move=uciToMove(line?.pv?.[0]);
+  if(!move) return line?.pv?.[0]||'—';
+  const copy=new Chess(game.fen());
+  try{return copy.move(move).san;}catch{return line.pv[0];}
+}
+
+function renderCandidates(lines,fenTurn=game.turn()) {
+  selectedLineIndex=Math.max(0,Math.min(selectedLineIndex,lines.length-1));
+  $('candidate-list').innerHTML=lines.map((line,index)=>{
+    const scoreText=formatScore(line,fenTurn), pv=pvToSan(game,line.pv);
+    return '<button type="button" class="candidate-row" data-line-index="'+index+'" aria-pressed="'+(index===selectedLineIndex)+'"><span class="candidate-index">'+(index+1)+'</span><strong>'+firstMoveSan(line)+'</strong><span class="candidate-score">'+scoreText+'</span><small>'+(pv||'No principal variation')+'</small></button>';
+  }).join('');
+  $('candidate-list').querySelectorAll('[data-line-index]').forEach(row=>{
+    row.addEventListener('click',()=>{
+      selectedLineIndex=Number(row.dataset.lineIndex);
+      $('candidate-list').querySelectorAll('[data-line-index]').forEach(item=>item.setAttribute('aria-pressed',String(item===row)));
+      updateMoveArrows();
+      const chosen=engineLines[selectedLineIndex];
+      $('best-move-detail').textContent='Selected line '+(selectedLineIndex+1)+': '+(pvToSan(game,chosen?.pv)||'No continuation')+'. The green arrow shows its first move.';
+    });
+  });
+  updateMoveArrows();
 }
 
 function renderAnalysis(result, fenTurn = game.turn()) {
@@ -225,13 +324,12 @@ function renderAnalysis(result, fenTurn = game.turn()) {
     try { san = copy.move(move).san; } catch {}
   }
   $('best-move').textContent = san;
-  $('best-move-detail').textContent = 'Engine score ' + score + ' · depth ' + (top.depth || '—') + ' · ' + (top.type === 'mate' ? 'mate search' : 'centipawn evaluation');
+  $('best-move-detail').textContent = 'Engine score ' + score + ' · depth ' + (top.depth || '—') + ' · ' + (top.type === 'mate' ? 'mate search' : 'centipawn evaluation') + '. Green arrow = selected engine move; gold arrows = alternatives.';
+  $('apply-best-move').disabled=!move;
   $('depth-label').textContent = 'Depth ' + (top.depth || '—');
-  $('candidate-list').innerHTML = engineLines.map((line, index) => {
-    const scoreText = formatScore(line, fenTurn);
-    const pv = pvToSan(game, line.pv);
-    return '<div class="candidate-row"><span class="candidate-index">' + (index + 1) + '</span><strong>' + (line.pv?.[0] || '—') + '</strong><span class="candidate-score">' + scoreText + '</span><small>' + (pv || 'No principal variation') + '</small></div>';
-  }).join('');
+  selectedLineIndex=0;
+  renderCandidates(engineLines,fenTurn);
+  $('apply-best-move').disabled=!move;
   $('position-status').textContent = positionLabel(top, fenTurn);
   $('position-explanation').textContent = explainPosition(game, result.bestmove, engineLines) + ' Opening: ' + detectOpening(game.history({ verbose: true })) + '.';
 }
@@ -257,7 +355,9 @@ async function analysePosition() {
         if (mode === 'fair' && !game.isGameOver()) return;
         if (sorted.length) {
           $('eval-value').textContent = formatScore(sorted[0], game.turn());
-          $('candidate-list').innerHTML = sorted.map((line, i) => '<div class="candidate-row"><span class="candidate-index">' + (i + 1) + '</span><strong>' + (line.pv?.[0] || '—') + '</strong><span class="candidate-score">' + formatScore(line, game.turn()) + '</span><small>' + pvToSan(game, line.pv) + '</small></div>').join('');
+          engineLines=sorted;
+          renderCandidates(sorted,game.turn());
+          $('apply-best-move').disabled=!uciToMove(sorted[0]?.pv?.[0]);
         }
       }
     });
@@ -274,7 +374,7 @@ async function analysePosition() {
 }
 
 async function playEngineMove() {
-  if (!engineGame || game.isGameOver()) return;
+  if (!engineGame || game.isGameOver() || game.turn()===playerColor) return;
   try {
     const result = await engine.analyse(game.fen(), { depth: 12, multiPV: 1, skill: Number($('difficulty').value) });
     const move = uciToMove(result.bestmove);
@@ -389,7 +489,35 @@ $('redo').addEventListener('click', () => {
   if (move) { game.move({ from: move.from, to: move.to, promotion: move.promotion }); renderAll(); if (mode !== 'fair') analysePosition(); }
 });
 $('new-game').addEventListener('click', resetGame);
-$('flip-board').addEventListener('click', () => { orientation = orientation === 'white' ? 'black' : 'white'; saveState({ orientation }); renderBoard(); });
+$('flip-board').addEventListener('click',()=>{orientation=orientation==='white'?'black':'white';saveState({orientation});renderBoard();});
+$('player-color').value=playerColor;
+$('player-color').addEventListener('change',()=>{
+  const nextColor=$('player-color').value==='b'?'b':'w';
+  if(nextColor===playerColor)return;
+  if(engineGame && game.history().length && !confirm('Changing your side will restart the game against Stockfish. Continue?')){
+    $('player-color').value=playerColor;return;
+  }
+  playerColor=nextColor;
+  orientation=playerColor==='w'?'white':'black';
+  saveState({playerColor,orientation});
+  if(engineGame){game.reset();initialFen=game.fen();redoStack=[];engineGame=false;}
+  selected=null;legalTargets=[];
+  renderAll();
+  if(mode!=='fair')analysePosition();
+});
+$('show-arrows').checked=showArrows;
+$('show-arrows').addEventListener('change',()=>{
+  showArrows=$('show-arrows').checked;saveState({showArrows});updateMoveArrows();
+});
+$('show-alt-arrows').checked=showAltArrows;
+$('show-alt-arrows').addEventListener('change',()=>{
+  showAltArrows=$('show-alt-arrows').checked;saveState({showAltArrows});updateMoveArrows();
+});
+$('apply-best-move').addEventListener('click',()=>{
+  const line=engineLines[selectedLineIndex]||engineLines[0];
+  const move=uciToMove(line?.pv?.[0]||engineBest);
+  if(move)attemptMove(move.from,move.to);
+});
 $('copy-fen').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(game.fen()); $('copy-fen').textContent = '✓ Copied'; setTimeout(() => $('copy-fen').innerHTML = '▣ <span>Copy FEN</span>', 1200); }
   catch { openTextDialog('Current FEN', 'Copy the FEN below', null); $('dialog-input').value = game.fen(); }
@@ -433,9 +561,10 @@ $('play-engine').addEventListener('click', () => {
     if (!confirm('Start a new game against Stockfish? Current game will be reset.')) return;
     resetGame();
   }
-  engineGame = true;
-  $('black-subtitle').textContent = 'Stockfish opponent';
-  if (game.turn() === 'b') playEngineMove();
+  engineGame=true;
+  renderBoard();
+  if(game.turn()!==playerColor)playEngineMove();
+  else if(mode!=='fair')analysePosition();
 });
 $('settings-open').addEventListener('click', () => $('settings-dialog').showModal());
 $('engine-depth').value = getState().depth;
