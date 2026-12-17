@@ -615,5 +615,33 @@ $('camera-button').addEventListener('click', async () => {
 window.addEventListener('beforeunload', () => cameraStream?.getTracks().forEach(track => track.stop()));
 
 renderAll();
-if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline cache unavailable', error));
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  const refreshFlag = 'chesslab-sw-refresh';
+  if (sessionStorage.getItem(refreshFlag) === '1') sessionStorage.removeItem(refreshFlag);
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || sessionStorage.getItem(refreshFlag) === '1') return;
+    sessionStorage.setItem(refreshFlag, '1');
+    window.location.reload();
+  });
+
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+    .then(async registration => {
+      try { await registration.update(); }
+      catch (error) { console.warn('Service worker update check failed', error); }
+
+      const activate = worker => worker?.postMessage({ type: 'SKIP_WAITING' });
+      activate(registration.waiting);
+      registration.addEventListener('updatefound', () => {
+        const installing = registration.installing;
+        installing?.addEventListener('statechange', () => {
+          if (installing.state === 'installed') activate(installing);
+        });
+      });
+    })
+    .catch(error => console.warn('Offline cache unavailable', error));
+}
+
 engine.init().then(ok => { if (ok && mode !== 'fair') analysePosition(); });
