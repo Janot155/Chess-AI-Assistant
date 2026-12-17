@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'chesslab-shell-';
-const CACHE = 'chesslab-shell-v2';
+const CACHE = 'chesslab-shell-v3';
 const CORE = [
   '/',
   '/index.html',
@@ -23,7 +23,15 @@ self.addEventListener('activate', event => {
           .filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE)
           .map(key => caches.delete(key))
       ))
-      .then(() => self.clients.claim())
+      .then(async () => {
+        await self.clients.claim();
+        // Bring already-open tabs onto this deployment immediately.
+        const openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        await Promise.all(openClients.map(client => {
+          try { return client.navigate(client.url); }
+          catch { return Promise.resolve(); }
+        }));
+      })
   );
 });
 
