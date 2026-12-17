@@ -29,6 +29,9 @@ Import this repository into Vercel and use the default Vite settings:
 
 - Legal chess moves, SAN history, castling, en passant, promotion, check and checkmate via chess.js.
 - Click-to-move and drag-and-drop board controls; board flip, undo, redo and new game.
+- Choose whether you play White or Black; the board view, player labels and Stockfish opponent adapt to your side.
+- On-board arrows show the selected engine move, with optional arrows for alternative candidate moves; click a candidate line to preview it and apply it to the board.
+- Engine explanations combine the actual legal recommended move, tactical details, current material balance and candidate continuations.
 - FEN and PGN import/export.
 - Stockfish 19 lite single-threaded WASM in a Web Worker; depth and MultiPV controls.
 - Engine candidate lines, centipawn/mate score display and principal variation.
