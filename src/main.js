@@ -256,8 +256,6 @@ function updateGameInfo() {
   $('captured-white').textContent = takenByWhite.join(' ') || '—';
   $('captured-black').textContent = takenByBlack.join(' ') || '—';
   $('position-status').textContent = game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check' : 'In play';
-  $('white-subtitle').textContent = orientation === 'white' ? 'You' : 'Black side';
-  $('black-subtitle').textContent = orientation === 'white' ? (engineGame ? 'Stockfish opponent' : 'Opponent') : 'You';
 }
 
 function renderAll() {
