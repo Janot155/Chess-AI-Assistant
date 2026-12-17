@@ -24,8 +24,14 @@
     </header>
     <main class="workspace">
       <section class="board-column">
-        <div class="player-card opponent-card"><div class="avatar">♚</div><div><strong>Black</strong><small id="black-subtitle">Opponent</small></div><span class="player-turn" id="black-turn"></span></div>
-        <div class="board-shell">
+        <div class="player-card opponent-card" id="top-player-card"><div class="avatar" id="top-player-avatar">♚</div><div><strong id="top-player-label">Black</strong><small id="top-player-subtitle">Opponent</small></div><span class="player-turn" id="top-player-turn"></span></div>
+        <div class="board-options" aria-label="Board guidance settings">
+          <label class="board-option"><span>YOU PLAY AS</span><select id="player-color" aria-label="Choose your chess color"><option value="w">White</option><option value="b">Black</option></select></label>
+          <label class="board-toggle"><input id="show-arrows" type="checkbox" checked /> Best move arrow</label>
+          <label class="board-toggle"><input id="show-alt-arrows" type="checkbox" /> Other candidates</label>
+          <span class="arrow-legend"><i></i> Best <b>·</b> <i></i> Alternative</span>
+        </div>
+        <div class="board-shell>
           <div class="board-coordinates files-top" id="files-top"></div>
           <div class="board-row">
             <div class="board-coordinates ranks-left" id="ranks-left"></div>
@@ -34,7 +40,7 @@
           </div>
           <div class="board-coordinates files-bottom" id="files-bottom"></div>
         </div>
-        <div class="player-card user-card"><div class="avatar">♔</div><div><strong>White</strong><small id="white-subtitle">You</small></div><span class="player-turn" id="white-turn"></span></div>
+        <div class="player-card user-card" id="bottom-player-card"><div class="avatar" id="bottom-player-avatar">♔</div><div><strong id="bottom-player-label">White</strong><small id="bottom-player-subtitle">You</small></div><span class="player-turn" id="bottom-player-turn"></span></div>
         <div class="captured-strip"><span>TAKEN BY WHITE</span><div id="captured-white"></div><span>TAKEN BY BLACK</span><div id="captured-black"></div></div>
         <div class="board-toolbar">
           <button class="tool-button" id="undo" title="Undo">↶ <span>Undo</span></button>
@@ -62,6 +68,7 @@
             <div class="eyebrow">RECOMMENDED MOVE</div>
             <div class="best-move" id="best-move">Waiting for engine</div>
             <p id="best-move-detail">Make a move or start position analysis.</p>
+            <button type="button" class="secondary-button move-hint-action" id="apply-best-move" disabled>Play selected move on board ↗</button>
           </div>
           <div class="candidate-section"><div class="subheading">Candidate lines <span id="depth-label">Depth —</span></div><div id="candidate-list" class="candidate-list"><p class="muted">Engine lines will appear here.</p></div></div>
           <div class="insight-block"><div class="subheading">Position explanation</div><p id="position-explanation">The assistant will explain the position after the engine has analysed it.</p></div>
