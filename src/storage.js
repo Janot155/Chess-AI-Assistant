@@ -60,7 +60,7 @@ export function saveGame(entry) {
   const existing = state.savedGames.filter(game =>
     game.pgn !== item.pgn || game.startFen !== item.startFen
   );
-  saveState({ savedGames: [item, ...existing].slice(0, 30) });
+  saveState({ savedGames: [item, ...existing].slice(0, 60) });
   return item;
 }
 
