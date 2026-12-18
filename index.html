@@ -97,11 +97,46 @@
           <div class="quick-actions">
             <button id="hint-button">✧ <span>Give me a hint</span></button>
             <button id="camera-button">◎ <span>Camera preview</span></button>
-            <button id="puzzle-button">◇ <span>Tactical puzzle</span></button>
+            <button id="puzzle-button">◇ <span>Start a puzzle</span></button>
           </div>
           <video id="camera-preview" autoplay playsinline muted hidden></video>
           <p class="fine-print" id="camera-note" hidden>Camera preview only. Automatic piece recognition is not enabled; confirm every physical move manually.</p>
           <div class="fair-note" id="fair-note" hidden>Live fair-play mode records moves but hides engine recommendations until you finish the game.</div>
+        </section>
+        <section class="tools-card puzzle-card" id="puzzle-panel">
+          <div class="section-heading">
+            <div><span class="eyebrow">TACTICAL TRAINING · 16 PUZZLES</span><h2>Puzzle practice</h2></div>
+            <span class="training-icon">♟</span>
+          </div>
+          <div class="puzzle-stats">
+            <span id="puzzle-progress">0 / 16 solved</span>
+            <span id="puzzle-streak">Streak 0 · Best 0</span>
+          </div>
+          <label class="field-label" for="puzzle-difficulty">Difficulty</label>
+          <select id="puzzle-difficulty">
+            <option value="all">All levels</option>
+            <option value="easy">Beginner · under 1200</option>
+            <option value="medium">Intermediate · 1200–1599</option>
+            <option value="hard">Hard · 1600–1899</option>
+            <option value="expert">Expert · 1900+</option>
+          </select>
+          <label class="field-label" for="puzzle-theme">Tactical theme</label>
+          <select id="puzzle-theme"><option value="all">All tactics</option></select>
+          <div class="puzzle-current">
+            <div class="puzzle-current-top">
+              <span id="puzzle-status" class="puzzle-status">READY TO TRAIN</span>
+              <span id="puzzle-rating" class="puzzle-rating">—</span>
+            </div>
+            <h3 id="puzzle-title">Choose a puzzle</h3>
+            <p id="puzzle-description">16 verified positions with mates, forks, pins, skewers, sacrifices and endgame tactics.</p>
+            <p id="puzzle-feedback" class="puzzle-feedback">Select a difficulty and theme, then start a puzzle. The board will show the side to move.</p>
+          </div>
+          <div class="puzzle-actions">
+            <button class="secondary-button" id="puzzle-hint">Hint</button>
+            <button class="secondary-button" id="puzzle-show-solution">Show solution</button>
+            <button class="primary-button" id="puzzle-next">Start puzzle</button>
+          </div>
+          <p class="fine-print">Puzzle ratings belong to the puzzle, not your personal chess rating. Source: Lichess open puzzle database, CC0.</p>
         </section>
         <section class="tools-card opening-library-card">
           <div class="section-heading"><div><span class="eyebrow">CHESS KNOWLEDGE</span><h2>Opening & master-game library</h2></div><span id="opening-count" class="opening-count">3,865 lines</span></div>
