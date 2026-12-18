@@ -29,8 +29,8 @@ Import this repository into Vercel and use the default Vite settings:
 
 - Legal chess moves, SAN history, castling, en passant, promotion, check and checkmate via chess.js.
 - Offline opening database with 3,865 curated named lines, ECO codes, PGN loading and position-based opening recognition (Lichess CC0 dataset).
-- Optional live master-game explorer with win/draw/loss counts and popular replies for the current position.
-- Local saved-game archive and a review that compares both positions from the same White-perspective evaluation before grading a move.
+- Master-game study search checks the current position plus its four leading continuations and can find up to 20 real master games. Each PGN can be replayed on the board or saved locally; the game files are fetched only on demand.
+- Local saved-game archive (up to 60 entries) and a review that compares both positions from the same White-perspective evaluation before grading a move.
 - Click-to-move and drag-and-drop board controls; board flip, undo, redo and new game.
 - Choose whether you play White or Black; the board view, player labels and Stockfish opponent adapt to your side.
 - On-board arrows show the selected engine move, with optional arrows for alternative candidate moves; click a candidate line to preview it and apply it to the board.
@@ -72,4 +72,4 @@ Use Analysis/Training mode only where engine assistance is permitted. Live Fair-
 
 ## Opening and master-game data
 
-The offline opening library contains 3,865 curated ECO/name/PGN entries from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), released under CC0-1.0. The optional master-game explorer requests aggregate data from the public Lichess Opening Explorer API only when the user asks for it. It is an empirical reference, not a trained neural network and not a substitute for Stockfish analysis.
+The offline opening library contains 3,865 curated ECO/name/PGN entries from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), released under CC0-1.0. The master-game library queries the Lichess Masters Opening Explorer only after the user requests it. It searches up to five related positions, displays up to 20 games, and fetches each complete PGN only when replaying or saving. This is a reference library, not a trained neural network and not a substitute for Stockfish analysis.
