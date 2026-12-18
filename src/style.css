@@ -65,3 +65,21 @@
 .saved-game-row button{border:1px solid #3c4b57;background:#202b35;color:#cfe9b0;border-radius:6px;padding:5px 8px;font-size:9px}
 .saved-game-row button:hover{border-color:var(--accent)}
 @media(max-width:560px){.master-move-row{grid-template-columns:35px minmax(0,1fr) 60px}.opening-result{padding:8px}.saved-game-row{gap:5px}}
+
+
+/* Replayable games from elite master positions */
+.master-games-heading{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:#e3ebf2}
+.master-games-heading span{font:10px 'DM Mono',monospace;color:var(--accent)}
+.master-games-list{display:grid;gap:8px;max-height:430px;overflow:auto;padding-right:2px}
+.master-game-card{display:grid;gap:5px;padding:10px;border:1px solid #2d3a47;border-radius:9px;background:#1a2530}
+.master-game-top{display:flex;align-items:center;gap:8px;min-width:0}
+.master-game-top strong{font-size:11px;overflow-wrap:anywhere;color:#f0f5f9}
+.master-game-index{font:10px 'DM Mono',monospace;color:var(--accent)}
+.master-game-ratings{font:9px 'DM Mono',monospace;color:#d0dae2}
+.master-game-meta,.master-game-result{font-size:9px;color:#8798a8}
+.master-game-actions{display:flex;gap:7px;margin-top:3px}
+.master-game-actions button{background:#26372b;color:#c4e7a0;border:1px solid #455b3b;border-radius:6px;padding:6px 9px;font-size:9px}
+.master-game-actions button:first-child{background:var(--accent);color:#1b2816;border-color:var(--accent);font-weight:800}
+.master-game-actions button:disabled{opacity:.5}
+.master-save-all{width:100%;font-size:10px!important}
+@media(max-width:560px){.master-games-list{max-height:360px}.master-game-card{padding:9px}.master-game-actions button{flex:1}}
