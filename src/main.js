@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import { ChessEngine } from './engine.js';
 import { uciToMove, pvToSan, formatScore, positionLabel, explainPosition, detectOpening, classifyMove, moveEvaluationLoss, scoreFromWhitePerspective } from './assistant.js';
 import { lookupOpening, searchOpenings, getOpeningCount } from './opening-book.js';
-import { fetchMasterExplorer } from './master-explorer.js';
+import { fetchMasterStudySet, fetchMasterGamePgn } from './master-explorer.js';
 import './style.css';
 import { getState, saveState, recordGame, saveGame, recordMistake, deleteSavedGame, recordMove, recordPuzzle } from './storage.js';
 
@@ -28,6 +28,8 @@ let cameraStream = null;
 let dialogAction = null;
 let puzzleActive = false;
 let initialFen = game.fen();
+let masterStudyData = null;
+let masterSaveBusy = false;
 
 const pieceGlyph = {
   wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙',
@@ -637,6 +639,44 @@ function renderOpeningSearch(query = '') {
   });
 }
 
+function makeMasterGameCard(meta, index) {
+  const card = document.createElement('article');
+  card.className = 'master-game-card';
+
+  const top = document.createElement('div');
+  top.className = 'master-game-top';
+  const position = document.createElement('span');
+  position.className = 'master-game-index';
+  position.textContent = String(index + 1).padStart(2, '0');
+  const matchup = document.createElement('strong');
+  matchup.textContent = meta.white.name + ' vs ' + meta.black.name;
+  top.append(position, matchup);
+
+  const ratings = document.createElement('div');
+  ratings.className = 'master-game-ratings';
+  ratings.textContent = 'White ' + (meta.white.rating || '—') + ' · Black ' + (meta.black.rating || '—');
+  const metadata = document.createElement('small');
+  metadata.className = 'master-game-meta';
+  metadata.textContent = [meta.year || '', meta.month || '', meta.branch || 'Master position'].filter(Boolean).join(' · ');
+  const result = document.createElement('small');
+  result.className = 'master-game-result';
+  result.textContent = meta.winner === 'white' ? 'White won' : meta.winner === 'black' ? 'Black won' : 'Draw';
+
+  const actions = document.createElement('div');
+  actions.className = 'master-game-actions';
+  const replay = document.createElement('button');
+  replay.type = 'button';
+  replay.textContent = 'Replay game';
+  replay.addEventListener('click', () => openMasterGame(meta));
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.textContent = 'Save';
+  save.addEventListener('click', () => saveMasterGame(meta, save));
+  actions.append(replay, save);
+  card.append(top, ratings, metadata, result, actions);
+  return card;
+}
+
 function renderMasterExplorer(data, sideToMove, searchedFen) {
   const container = $('master-explorer-results');
   container.replaceChildren();
@@ -645,33 +685,163 @@ function renderMasterExplorer(data, sideToMove, searchedFen) {
   const summary = document.createElement('p');
   summary.className = 'master-summary';
   summary.textContent = game.fen() === searchedFen
-    ? number(total) + ' master games found · White wins ' + number(data.white) + ' · Draws ' + number(data.draws) + ' · Black wins ' + number(data.black) + '.'
-    : 'Results are for the previous position. Search again to refresh the current board.';
+    ? number(total) + ' master games found in the current position · White ' + number(data.white) + ' wins · ' + number(data.draws) + ' draws · Black ' + number(data.black) + ' wins.'
+    : 'These results belong to the previous board position.';
   container.append(summary);
 
-  if (!data.moves.length) {
+  const movesHeading = document.createElement('div');
+  movesHeading.className = 'subheading';
+  movesHeading.textContent = 'Most common master continuations';
+  container.append(movesHeading);
+
+  if (data.moves.length) {
+    data.moves.slice(0, 5).forEach(move => {
+      const played = move.white + move.draws + move.black;
+      const sideWins = sideToMove === 'w' ? move.white : move.black;
+      const scoreRate = played ? Math.round((sideWins + move.draws / 2) / played * 100) : 0;
+      const row = document.createElement('div');
+      row.className = 'master-move-row';
+      const san = document.createElement('strong');
+      san.textContent = move.san;
+      const details = document.createElement('small');
+      details.textContent = number(played) + ' games' + (move.averageRating ? ' · avg ' + Math.round(move.averageRating) : '');
+      const percentage = document.createElement('span');
+      percentage.textContent = scoreRate + '% score';
+      row.append(san, details, percentage);
+      container.append(row);
+    });
+  } else {
     const empty = document.createElement('p');
     empty.className = 'muted';
     empty.textContent = 'No recorded master moves were found for this position.';
     container.append(empty);
-    return;
   }
 
-  data.moves.forEach(move => {
-    const played = move.white + move.draws + move.black;
-    const sideWins = sideToMove === 'w' ? move.white : move.black;
-    const scoreRate = played ? Math.round((sideWins + move.draws / 2) / played * 100) : 0;
-    const row = document.createElement('div');
-    row.className = 'master-move-row';
-    const san = document.createElement('strong');
-    san.textContent = move.san;
-    const details = document.createElement('small');
-    details.textContent = number(played) + ' games' + (move.averageRating ? ' · avg ' + Math.round(move.averageRating) : '');
-    const percentage = document.createElement('span');
-    percentage.textContent = scoreRate + '% score';
-    row.append(san, details, percentage);
-    container.append(row);
-  });
+  const gameHeading = document.createElement('div');
+  gameHeading.className = 'master-games-heading';
+  const gameTitle = document.createElement('strong');
+  gameTitle.textContent = 'Games played by masters';
+  const gameCount = document.createElement('span');
+  gameCount.textContent = data.games.length + ' / 20 games';
+  gameHeading.append(gameTitle, gameCount);
+  container.append(gameHeading);
+
+  const note = document.createElement('p');
+  note.className = 'master-summary';
+  note.textContent = 'Searched ' + data.searchedPositions + ' related positions. Games are ranked by player rating and can be replayed or saved locally.';
+  container.append(note);
+
+  const saveAll = document.createElement('button');
+  saveAll.type = 'button';
+  saveAll.className = 'secondary-button master-save-all';
+  saveAll.textContent = 'Save all ' + data.games.length + ' games to my library';
+  saveAll.disabled = !data.games.length;
+  saveAll.addEventListener('click', () => saveAllMasterGames(saveAll));
+  container.append(saveAll);
+
+  const gameList = document.createElement('div');
+  gameList.className = 'master-games-list';
+  if (!data.games.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted';
+    empty.textContent = 'No complete master games were returned. Try another opening or position.';
+    gameList.append(empty);
+  } else {
+    data.games.forEach((meta, index) => gameList.append(makeMasterGameCard(meta, index)));
+  }
+  container.append(gameList);
+
+  if (data.branchErrors?.length) {
+    const warning = document.createElement('p');
+    warning.className = 'fine-print';
+    warning.textContent = 'Some related positions could not be loaded: ' + data.branchErrors.join(' · ');
+    container.append(warning);
+  }
+}
+
+function masterGameTitle(meta) {
+  return meta.white.name + ' vs ' + meta.black.name;
+}
+
+async function openMasterGame(meta) {
+  if (mode === 'fair' && !game.isGameOver()) {
+    $('master-explorer-results').textContent = 'Do not load engine study material during a live fair-play game.';
+    return;
+  }
+  try {
+    const pgn = await fetchMasterGamePgn(meta.id);
+    const preview = new Chess();
+    preview.loadPgn(pgn);
+    if (game.history().length && !game.isGameOver() && !confirm('Load this master game on the board? Your current position will be replaced.')) return;
+    game.reset();
+    initialFen = game.fen();
+    game.loadPgn(pgn);
+    engineGame = false;
+    puzzleActive = false;
+    redoStack = [];
+    selected = null;
+    legalTargets = [];
+    clearAnalysis();
+    renderAll();
+    $('best-move-detail').textContent = 'Studying ' + masterGameTitle(meta) + ' · ' + (meta.year || '') + '. Use Undo/Redo to move through the game.';
+    if (mode !== 'fair') analysePosition();
+  } catch (error) {
+    $('master-explorer-results').textContent = 'Could not open master game: ' + error.message;
+  }
+}
+
+async function saveMasterGame(meta, button) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  try {
+    const pgn = await fetchMasterGamePgn(meta.id);
+    saveGame({
+      pgn,
+      result: 'Master game · ' + (meta.year || 'Archive'),
+      opening: masterGameTitle(meta),
+      startFen: new Chess().fen()
+    });
+    renderSavedGames();
+    button.textContent = 'Saved ✓';
+  } catch (error) {
+    button.textContent = 'Retry';
+    button.title = error.message;
+  } finally {
+    button.disabled = false;
+    if (button.textContent === 'Saving…') button.textContent = original;
+  }
+}
+
+async function saveAllMasterGames(button) {
+  if (masterSaveBusy || !masterStudyData?.games?.length) return;
+  masterSaveBusy = true;
+  button.disabled = true;
+  let saved = 0;
+  let failed = 0;
+  try {
+    for (let index = 0; index < masterStudyData.games.length; index += 1) {
+      const meta = masterStudyData.games[index];
+      button.textContent = 'Saving ' + (index + 1) + ' / ' + masterStudyData.games.length + '…';
+      try {
+        const pgn = await fetchMasterGamePgn(meta.id);
+        saveGame({
+          pgn,
+          result: 'Master game · ' + (meta.year || 'Archive'),
+          opening: masterGameTitle(meta),
+          startFen: new Chess().fen()
+        });
+        saved += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    renderSavedGames();
+    button.textContent = 'Saved ' + saved + ' games' + (failed ? ' · ' + failed + ' failed' : '');
+  } finally {
+    masterSaveBusy = false;
+    button.disabled = false;
+  }
 }
 
 async function exploreMasterGames() {
@@ -682,16 +852,26 @@ async function exploreMasterGames() {
   const button = $('master-explorer-button');
   const searchedFen = game.fen();
   button.disabled = true;
-  button.textContent = 'Searching master games…';
-  $('master-explorer-results').textContent = 'Contacting the Lichess master-game database…';
+  button.textContent = 'Searching five positions…';
+  $('master-explorer-results').textContent = 'Searching the current position and its four most popular continuations…';
+  masterStudyData = null;
   try {
-    const data = await fetchMasterExplorer(searchedFen);
+    const data = await fetchMasterStudySet(searchedFen, {
+      maxPositions: 5,
+      gamesPerPosition: 4,
+      onProgress: (done, total, found) => {
+        if (game.fen() === searchedFen) {
+          $('master-explorer-results').textContent = 'Searched ' + done + ' / ' + total + ' positions · found ' + found + ' games…';
+        }
+      }
+    });
+    masterStudyData = data;
     renderMasterExplorer(data, searchedFen.split(/\s+/)[1] || 'w', searchedFen);
   } catch (error) {
     $('master-explorer-results').textContent = error.message + ' The offline opening library is still available above.';
   } finally {
     button.disabled = false;
-    button.textContent = 'Explore master games from this position';
+    button.textContent = 'Find up to 20 master games from this position';
   }
 }
 $('master-explorer-button').addEventListener('click', exploreMasterGames);
