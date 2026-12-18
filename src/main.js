@@ -1,8 +1,10 @@
 import { Chess } from 'chess.js';
 import { ChessEngine } from './engine.js';
-import { uciToMove, pvToSan, formatScore, positionLabel, explainPosition, detectOpening, classifyMove } from './assistant.js';
+import { uciToMove, pvToSan, formatScore, positionLabel, explainPosition, detectOpening, classifyMove, moveEvaluationLoss, scoreFromWhitePerspective } from './assistant.js';
+import { lookupOpening, searchOpenings, getOpeningCount } from './opening-book.js';
+import { fetchMasterExplorer } from './master-explorer.js';
 import './style.css';
-import { getState, saveState, recordGame, recordMove, recordPuzzle } from './storage.js';
+import { getState, saveState, recordGame, saveGame, recordMistake, deleteSavedGame, recordMove, recordPuzzle } from './storage.js';
 
 const $ = id => document.getElementById(id);
 const game = new Chess();
@@ -20,6 +22,7 @@ let redoStack = [];
 let engineLines = [];
 let engineBest = null;
 let engineBusy = false;
+let analysisRequestId = 0;
 let engineGame = false;
 let cameraStream = null;
 let dialogAction = null;
@@ -256,9 +259,12 @@ function updateGameInfo() {
   $('captured-white').textContent = takenByWhite.join(' ') || '—';
   $('captured-black').textContent = takenByBlack.join(' ') || '—';
   $('position-status').textContent = game.isCheckmate() ? 'Checkmate' : game.isDraw() ? 'Draw' : game.isCheck() ? 'Check' : 'In play';
+  renderSavedGames();
 }
 
 function renderAll() {
+  analysisRequestId += 1;
+  engine.stop('The board position changed.');
   engineLines=[]; engineBest=null; selectedLineIndex=0;
   renderBoard();
   updateMoveArrows();
@@ -332,7 +338,14 @@ function renderAnalysis(result, fenTurn = game.turn()) {
   renderCandidates(engineLines,fenTurn);
   $('apply-best-move').disabled=!move;
   $('position-status').textContent = positionLabel(top, fenTurn);
-  $('position-explanation').textContent = explainPosition(game, result.bestmove, engineLines) + ' Opening: ' + detectOpening(game.history({ verbose: true })) + '.';
+  const opening = lookupOpening(game.fen());
+  const fallbackOpening = detectOpening(game.history({ verbose: true }));
+  $('opening-name').textContent = opening?.name || fallbackOpening;
+  $('opening-meta').textContent = opening
+    ? opening.eco + ' · ' + opening.plies + ' plies · matched by board position'
+    : 'No exact named-position match yet · ' + getOpeningCount().toLocaleString() + ' lines searchable';
+  $('position-explanation').textContent = explainPosition(game, result.bestmove, engineLines) +
+    ' Opening: ' + (opening ? opening.name + ' (' + opening.eco + ')' : fallbackOpening) + '.';
 }
 
 async function analysePosition() {
@@ -341,39 +354,50 @@ async function analysePosition() {
     $('best-move-detail').textContent = 'Engine recommendations are disabled until the game is over.';
     return;
   }
-  if (engineBusy) engine.stop();
+
+  const requestId = ++analysisRequestId;
+  const analysedFen = game.fen();
   engineBusy = true;
   $('analyse-position').disabled = true;
   $('best-move').textContent = 'Thinking…';
+  $('best-move-detail').textContent = 'Stockfish is evaluating the position.';
+
   try {
     const settings = getState();
-    const analysedFen=game.fen();
     const result = await engine.analyse(analysedFen, {
       depth: settings.depth,
       multiPV: settings.multiPV,
       onInfo: (info, lines) => {
-        if(analysedFen!==game.fen()) return;
-        $('depth-label').textContent = 'Depth ' + info.depth;
-        const sorted = lines;
+        if (requestId !== analysisRequestId || analysedFen !== game.fen()) return;
         if (mode === 'fair' && !game.isGameOver()) return;
-        if (sorted.length) {
-          $('eval-value').textContent = formatScore(sorted[0], game.turn());
-          engineLines=sorted;
-          renderCandidates(sorted,game.turn());
-          $('apply-best-move').disabled=!uciToMove(sorted[0]?.pv?.[0]);
+        $('depth-label').textContent = 'Depth ' + info.depth;
+        if (lines.length) {
+          $('eval-value').textContent = formatScore(lines[0], game.turn());
+          engineLines = lines;
+          renderCandidates(lines, game.turn());
+          $('apply-best-move').disabled = !uciToMove(lines[0]?.pv?.[0]);
         }
       }
     });
-    if(analysedFen!==game.fen()) return;
-    if (mode === 'fair' && !game.isGameOver()) { clearAnalysis(); $('best-move').textContent = 'Fair-play mode active'; $('best-move-detail').textContent = 'Recommendations are hidden until the game ends.'; return; }
+
+    if (requestId !== analysisRequestId || analysedFen !== game.fen()) return;
+    if (mode === 'fair' && !game.isGameOver()) {
+      clearAnalysis();
+      $('best-move').textContent = 'Fair-play mode active';
+      $('best-move-detail').textContent = 'Recommendations are hidden until the game ends.';
+      return;
+    }
     renderAnalysis(result);
   } catch (error) {
+    if (requestId !== analysisRequestId || error.name === 'AbortError') return;
     $('best-move').textContent = 'Engine error';
     $('best-move-detail').textContent = error.message;
     setEngineStatus('error', error.message);
   } finally {
-    engineBusy = false;
-    $('analyse-position').disabled = false;
+    if (requestId === analysisRequestId) {
+      engineBusy = false;
+      $('analyse-position').disabled = false;
+    }
   }
 }
 
@@ -406,46 +430,284 @@ async function reviewGame() {
     $('position-explanation').textContent = 'Play or import a game before requesting a move review.';
     return;
   }
+
   const button = $('review-game');
-  button.disabled = true;
-  $('candidate-list').innerHTML = '<p class="muted">Reviewing every move with Stockfish…</p>';
+  const reviewFen = game.fen();
+  const reviewToken = ++analysisRequestId;
   const replay = new Chess(initialFen);
   const rows = [];
-  const whiteScore = (line, turn) => {
-    if (!line) return 0;
-    const value = line.type === 'mate' ? Math.sign(line.score) * 100000 : line.score;
-    return turn === 'w' ? value : -value;
-  };
+  button.disabled = true;
+  $('candidate-list').innerHTML = '<p class="muted">Reviewing every move with Stockfish…</p>';
+
   try {
-    let before = await engine.analyse(replay.fen(), { depth: 9, multiPV: 1 });
+    let before = await engine.analyse(replay.fen(), { depth: 11, multiPV: 1 });
     for (let i = 0; i < moves.length; i++) {
+      if (reviewToken !== analysisRequestId || game.fen() !== reviewFen) {
+        throw new DOMException('The board changed during review.', 'AbortError');
+      }
+
       const move = moves[i];
+      const beforeTurn = replay.turn();
       replay.move({ from: move.from, to: move.to, promotion: move.promotion });
-      const after = await engine.analyse(replay.fen(), { depth: 9, multiPV: 1 });
-      const beforeCp = whiteScore(before.lines[0], move.color);
-      const afterCp = whiteScore(after.lines[0], replay.turn());
-      const loss = Math.max(0, move.color === 'w' ? beforeCp - afterCp : afterCp - beforeCp);
+      const afterTurn = replay.turn();
+      const after = await engine.analyse(replay.fen(), { depth: 11, multiPV: 1 });
+      const beforeWhite = scoreFromWhitePerspective(before.lines[0], beforeTurn);
+      const afterWhite = scoreFromWhitePerspective(after.lines[0], afterTurn);
+      const loss = moveEvaluationLoss(before.lines[0], beforeTurn, after.lines[0], afterTurn, move.color);
       const grade = classifyMove(loss);
-      rows.push({ san: move.san, number: Math.floor(i / 2) + 1, color: move.color, grade, loss, before: beforeCp, after: afterCp });
+
+      rows.push({
+        san: move.san,
+        number: Math.floor(i / 2) + 1,
+        color: move.color,
+        grade,
+        loss,
+        before: beforeWhite,
+        after: afterWhite
+      });
       $('candidate-list').innerHTML = '<p class="muted">Reviewed ' + (i + 1) + ' / ' + moves.length + ' moves…</p>';
       before = after;
     }
-    $('candidate-list').innerHTML = rows.map(row => '<div class="review-row"><span>' + row.number + (row.color === 'w' ? '.' : '…') + ' ' + row.san + '</span><strong>' + row.grade + '</strong><small>' + (row.before / 100).toFixed(2) + ' → ' + (row.after / 100).toFixed(2) + '</small></div>').join('');
+
+    $('candidate-list').replaceChildren();
+    rows.forEach(row => {
+      const item = document.createElement('div');
+      item.className = 'review-row';
+      const moveText = document.createElement('span');
+      moveText.textContent = row.number + (row.color === 'w' ? '.' : '…') + ' ' + row.san;
+      const gradeText = document.createElement('strong');
+      gradeText.textContent = row.grade;
+      const scoreText = document.createElement('small');
+      scoreText.textContent = 'White eval: ' + (row.before / 100).toFixed(2) + ' → ' + (row.after / 100).toFixed(2);
+      item.append(moveText, gradeText, scoreText);
+      $('candidate-list').append(item);
+    });
+
+    rows.filter(row => row.loss >= 45).slice(-20).forEach(row => {
+      recordMistake({
+        san: row.san,
+        moveNumber: row.number,
+        color: row.color,
+        grade: row.grade,
+        lossCp: Math.round(row.loss),
+        savedAt: new Date().toISOString()
+      });
+    });
+
     const counts = rows.reduce((acc, row) => (acc[row.grade] = (acc[row.grade] || 0) + 1, acc), {});
-    $('position-explanation').textContent = 'Engine review completed at depth 9. ' + Object.entries(counts).map(([name, count]) => count + ' ' + name.toLowerCase()).join(', ') + '. Scores are approximate shallow-search comparisons and may change at greater depth.';
+    const mistakes = rows.filter(row => row.loss >= 45).length;
+    $('position-explanation').textContent = 'Review completed at depth 11. ' +
+      Object.entries(counts).map(([name, count]) => count + ' ' + name.toLowerCase()).join(', ') +
+      '. ' + mistakes + ' notable mistakes were added to your local practice history. Scores are approximate and may change at deeper searches.';
   } catch (error) {
-    $('position-explanation').textContent = 'Game review failed: ' + error.message;
+    if (error.name !== 'AbortError') $('position-explanation').textContent = 'Game review failed: ' + error.message;
   } finally {
     button.disabled = false;
   }
 }
 $('review-game').addEventListener('click', reviewGame);
 
+function renderSavedGames() {
+  const saved = Array.isArray(getState().savedGames) ? getState().savedGames : [];
+  $('saved-game-count').textContent = saved.length + ' / 30';
+  const list = $('saved-games-list');
+  list.replaceChildren();
+  if (!saved.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = 'Saved games will appear here.';
+    list.append(empty);
+    return;
+  }
+
+  saved.slice(0, 8).forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'saved-game-row';
+    const copy = document.createElement('div');
+    copy.className = 'saved-game-copy';
+    const title = document.createElement('strong');
+    title.textContent = entry.opening || 'Saved chess game';
+    const date = document.createElement('small');
+    const savedDate = entry.savedAt ? new Date(entry.savedAt) : null;
+    date.textContent = (savedDate && !Number.isNaN(savedDate.valueOf()) ? savedDate.toLocaleDateString() : 'Saved') + ' · ' + (entry.result || 'Game');
+    copy.append(title, date);
+
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.textContent = 'Load';
+    load.addEventListener('click', () => loadSavedGame(entry));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.title = 'Delete saved game';
+    remove.addEventListener('click', () => {
+      deleteSavedGame(entry.id);
+      renderSavedGames();
+    });
+    row.append(copy, load, remove);
+    list.append(row);
+  });
+}
+
+function loadSavedGame(entry) {
+  try {
+    game.load(entry.startFen || new Chess().fen());
+    initialFen = game.fen();
+    game.loadPgn(entry.pgn);
+    engineGame = false;
+    puzzleActive = false;
+    redoStack = [];
+    selected = null;
+    legalTargets = [];
+    clearAnalysis();
+    renderAll();
+    if (mode !== 'fair') analysePosition();
+  } catch (error) {
+    $('position-explanation').textContent = 'Could not load saved game: ' + error.message;
+  }
+}
+
+function saveCurrentGame() {
+  if (!game.history().length) {
+    $('position-explanation').textContent = 'Play at least one move before saving this game.';
+    return;
+  }
+  const opening = lookupOpening(game.fen());
+  saveGame({
+    pgn: game.pgn(),
+    result: game.isGameOver() ? (game.isCheckmate() ? 'Checkmate' : 'Draw') : 'In progress',
+    opening: opening?.name || detectOpening(game.history({ verbose: true })),
+    startFen: initialFen
+  });
+  renderSavedGames();
+  $('position-explanation').textContent = 'Game saved to your local library on this device.';
+}
+
+function loadOpeningLine(entry) {
+  try {
+    game.reset();
+    initialFen = game.fen();
+    game.loadPgn(entry.pgn);
+    engineGame = false;
+    puzzleActive = false;
+    redoStack = [];
+    selected = null;
+    legalTargets = [];
+    clearAnalysis();
+    renderAll();
+    if (mode !== 'fair') analysePosition();
+  } catch (error) {
+    $('position-explanation').textContent = 'Could not load opening line: ' + error.message;
+  }
+}
+
+function renderOpeningSearch(query = '') {
+  const results = searchOpenings(query, 8);
+  const container = $('opening-results');
+  container.replaceChildren();
+
+  if (!results.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted';
+    empty.textContent = 'No opening found. Try a name, ECO code or move.';
+    container.append(empty);
+    return;
+  }
+
+  results.forEach(entry => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'opening-result';
+    const eco = document.createElement('span');
+    eco.className = 'opening-eco';
+    eco.textContent = entry.eco;
+    const copy = document.createElement('span');
+    copy.className = 'opening-result-copy';
+    const title = document.createElement('strong');
+    title.textContent = entry.name;
+    const line = document.createElement('small');
+    line.textContent = entry.pgn;
+    copy.append(title, line);
+    const action = document.createElement('span');
+    action.className = 'opening-eco';
+    action.textContent = 'LOAD ↗';
+    button.append(eco, copy, action);
+    button.addEventListener('click', () => loadOpeningLine(entry));
+    container.append(button);
+  });
+}
+
+function renderMasterExplorer(data, sideToMove, searchedFen) {
+  const container = $('master-explorer-results');
+  container.replaceChildren();
+  const number = value => new Intl.NumberFormat().format(value);
+  const total = data.white + data.draws + data.black;
+  const summary = document.createElement('p');
+  summary.className = 'master-summary';
+  summary.textContent = game.fen() === searchedFen
+    ? number(total) + ' master games found · White wins ' + number(data.white) + ' · Draws ' + number(data.draws) + ' · Black wins ' + number(data.black) + '.'
+    : 'Results are for the previous position. Search again to refresh the current board.';
+  container.append(summary);
+
+  if (!data.moves.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted';
+    empty.textContent = 'No recorded master moves were found for this position.';
+    container.append(empty);
+    return;
+  }
+
+  data.moves.forEach(move => {
+    const played = move.white + move.draws + move.black;
+    const sideWins = sideToMove === 'w' ? move.white : move.black;
+    const scoreRate = played ? Math.round((sideWins + move.draws / 2) / played * 100) : 0;
+    const row = document.createElement('div');
+    row.className = 'master-move-row';
+    const san = document.createElement('strong');
+    san.textContent = move.san;
+    const details = document.createElement('small');
+    details.textContent = number(played) + ' games' + (move.averageRating ? ' · avg ' + Math.round(move.averageRating) : '');
+    const percentage = document.createElement('span');
+    percentage.textContent = scoreRate + '% score';
+    row.append(san, details, percentage);
+    container.append(row);
+  });
+}
+
+async function exploreMasterGames() {
+  if (mode === 'fair' && !game.isGameOver()) {
+    $('master-explorer-results').textContent = 'Master-game hints are disabled during a live fair-play game.';
+    return;
+  }
+  const button = $('master-explorer-button');
+  const searchedFen = game.fen();
+  button.disabled = true;
+  button.textContent = 'Searching master games…';
+  $('master-explorer-results').textContent = 'Contacting the Lichess master-game database…';
+  try {
+    const data = await fetchMasterExplorer(searchedFen);
+    renderMasterExplorer(data, searchedFen.split(/\s+/)[1] || 'w', searchedFen);
+  } catch (error) {
+    $('master-explorer-results').textContent = error.message + ' The offline opening library is still available above.';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Explore master games from this position';
+  }
+}
+$('master-explorer-button').addEventListener('click', exploreMasterGames);
+$('opening-search').addEventListener('input', () => renderOpeningSearch($('opening-search').value));
+$('save-game').addEventListener('click', saveCurrentGame);
 function finishGame() {
   engineGame = false;
-  recordGame();
-  renderBoard();
   const result = game.isCheckmate() ? (game.turn() === 'w' ? 'Black wins by checkmate.' : 'White wins by checkmate.') : 'The game is drawn.';
+  const opening = lookupOpening(game.fen());
+  recordGame({
+    pgn: game.pgn(),
+    result,
+    opening: opening?.name || detectOpening(game.history({ verbose: true })),
+    startFen: initialFen
+  });
+  renderBoard();
   $('best-move').textContent = result;
   $('best-move-detail').textContent = 'Game finished. You can now review the position with the engine.';
   if (mode === 'fair') analysePosition();
@@ -549,6 +811,7 @@ document.querySelectorAll('.mode-tab').forEach(button => button.addEventListener
   document.querySelectorAll('.mode-tab').forEach(b => b.classList.toggle('active', b === button));
   $('training-panel').hidden = mode === 'fair';
   $('fair-note').hidden = mode !== 'fair';
+  $('master-explorer-button').disabled = mode === 'fair' && !game.isGameOver();
   if (mode === 'fair' && !game.isGameOver()) engine.stop();
   $('analyse-position').textContent = mode === 'fair' ? 'Review finished game' : 'Analyse position →';
   if (mode === 'fair' && !game.isGameOver()) {
@@ -614,6 +877,9 @@ $('camera-button').addEventListener('click', async () => {
 
 window.addEventListener('beforeunload', () => cameraStream?.getTracks().forEach(track => track.stop()));
 
+$('opening-count').textContent = getOpeningCount().toLocaleString() + ' lines';
+renderOpeningSearch('');
+renderSavedGames();
 renderAll();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
