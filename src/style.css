@@ -83,3 +83,23 @@
 .master-game-actions button:disabled{opacity:.5}
 .master-save-all{width:100%;font-size:10px!important}
 @media(max-width:560px){.master-games-list{max-height:360px}.master-game-card{padding:9px}.master-game-actions button{flex:1}}
+
+
+/* Puzzle training */
+.puzzle-card{display:grid;gap:10px}
+.puzzle-stats{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;background:#202a35;border:1px solid #2d3a47;border-radius:8px;color:#c5d2dc;font:10px 'DM Mono',monospace}
+.puzzle-stats span:first-child{color:var(--accent)}
+.puzzle-card select{width:100%;background:#101820;border:1px solid #344250;color:#e5edf5;border-radius:7px;padding:10px;font-size:11px}
+.puzzle-current{padding:13px;border:1px solid #394a3b;border-radius:10px;background:linear-gradient(145deg,#1d2b24,#18222a);display:grid;gap:7px}
+.puzzle-current-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.puzzle-status{font:9px 'DM Mono',monospace;letter-spacing:1px;color:#b9ed75}
+.puzzle-rating{font:10px 'DM Mono',monospace;color:#a8b7c2}
+.puzzle-current h3{margin:0;color:#f0f5f9;font-size:16px}
+.puzzle-current p{margin:0;font-size:11px;line-height:1.55;color:#b6c4ce}
+.puzzle-current .puzzle-feedback{padding-top:7px;border-top:1px solid #ffffff17;color:#e1e9ef;min-height:38px}
+.puzzle-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.puzzle-actions button{width:100%;font-size:10px;justify-content:center}
+.puzzle-actions #puzzle-next{grid-column:1/-1}
+.puzzle-actions button:disabled{opacity:.45}
+.puzzle-card .field-label{margin:2px 0 -4px}
+@media(max-width:560px){.puzzle-stats{font-size:9px;padding:8px}.puzzle-current{padding:11px}}
