@@ -15,7 +15,7 @@ test('en passant captures the passed pawn', () => {
   const move = chess.move({ from: 'e5', to: 'd6' });
   assert.equal(move.flags.includes('e'), true);
   assert.equal(move.captured, 'p');
-  assert.equal(chess.get('d5'), null);
+  assert.equal(chess.get('d5'), undefined);
 });
 
 test('promotion creates a queen when requested', () => {
