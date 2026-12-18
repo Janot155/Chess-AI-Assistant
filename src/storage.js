@@ -10,6 +10,9 @@ const defaults = {
   games: 0,
   moves: 0,
   puzzlesSolved: 0,
+  puzzleSolvedIds: [],
+  puzzleStreak: 0,
+  puzzleBestStreak: 0,
   recentMistakes: [],
   savedGames: []
 };
@@ -21,6 +24,9 @@ export function loadState() {
       ...defaults,
       ...saved,
       recentMistakes: Array.isArray(saved.recentMistakes) ? saved.recentMistakes : [],
+      puzzleSolvedIds: Array.isArray(saved.puzzleSolvedIds) ? saved.puzzleSolvedIds : [],
+      puzzleStreak: Number.isFinite(saved.puzzleStreak) ? saved.puzzleStreak : 0,
+      puzzleBestStreak: Number.isFinite(saved.puzzleBestStreak) ? saved.puzzleBestStreak : 0,
       savedGames: Array.isArray(saved.savedGames) ? saved.savedGames : []
     };
   } catch {
@@ -43,8 +49,21 @@ export function recordMove() {
   saveState({ moves: state.moves + 1 });
 }
 
-export function recordPuzzle() {
-  saveState({ puzzlesSolved: state.puzzlesSolved + 1 });
+export function recordPuzzle(puzzleId) {
+  const solvedIds = puzzleId
+    ? [...new Set([...state.puzzleSolvedIds, String(puzzleId)])]
+    : state.puzzleSolvedIds;
+  const puzzleStreak = state.puzzleStreak + 1;
+  saveState({
+    puzzlesSolved: state.puzzlesSolved + 1,
+    puzzleSolvedIds: solvedIds,
+    puzzleStreak,
+    puzzleBestStreak: Math.max(state.puzzleBestStreak, puzzleStreak)
+  });
+}
+
+export function recordPuzzleMistake() {
+  saveState({ puzzleStreak: 0 });
 }
 
 export function saveGame(entry) {
