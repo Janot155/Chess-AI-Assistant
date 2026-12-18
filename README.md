@@ -28,6 +28,9 @@ Import this repository into Vercel and use the default Vite settings:
 ## Features
 
 - Legal chess moves, SAN history, castling, en passant, promotion, check and checkmate via chess.js.
+- Offline opening database with 3,865 curated named lines, ECO codes, PGN loading and position-based opening recognition (Lichess CC0 dataset).
+- Optional live master-game explorer with win/draw/loss counts and popular replies for the current position.
+- Local saved-game archive and a review that compares both positions from the same White-perspective evaluation before grading a move.
 - Click-to-move and drag-and-drop board controls; board flip, undo, redo and new game.
 - Choose whether you play White or Black; the board view, player labels and Stockfish opponent adapt to your side.
 - On-board arrows show the selected engine move, with optional arrows for alternative candidate moves; click a candidate line to preview it and apply it to the board.
@@ -54,8 +57,8 @@ Stockfish is GPL-3.0. chess.js is BSD-2-Clause. Review the licenses of dependenc
 ## Known limitations in this first release
 
 - Automatic webcam board/piece recognition is not implemented. Camera preview is provided only; uncertain moves are never silently applied.
-- Move review uses a relatively shallow depth-9 pass for speed; classifications are approximate and can change with deeper analysis.
-- Opening names are identified from a small set of common SAN move prefixes; this is not a full ECO opening book.
+- Move review uses a depth-11 pass for speed; classifications are approximate and can change with deeper analysis.
+- Opening recognition uses a searchable local book; its named lines are references, while Stockfish remains the tactical evaluator.
 - Tactical/positional explanations are concise heuristics built around the engine's actual best line, not a separate trained language model.
 
 ## Tests
@@ -65,3 +68,8 @@ Run the chess rules tests with `npm test`. They cover castling, en passant, prom
 ## Fair play
 
 Use Analysis/Training mode only where engine assistance is permitted. Live Fair-Play mode suppresses move recommendations during an ongoing competitive game.
+
+
+## Opening and master-game data
+
+The offline opening library contains 3,865 curated ECO/name/PGN entries from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), released under CC0-1.0. The optional master-game explorer requests aggregate data from the public Lichess Opening Explorer API only when the user asks for it. It is an empirical reference, not a trained neural network and not a substitute for Stockfish analysis.
