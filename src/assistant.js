@@ -73,7 +73,7 @@ export function explainPosition(game,best,lines) {
 }
 
 export function detectOpening(history) {
-  const san = history.slice(0, 8).map(m => m.san).join(' ');
+  const san = history.map(move => move.san).join(' ');
   const openings = [
     { line: 'e4 e5 Nf3 Nc6 Bc4', name: 'Italian Game' },
     { line: 'e4 e5 Nf3 Nc6 Bb5', name: 'Ruy Lopez' },
@@ -85,7 +85,27 @@ export function detectOpening(history) {
     { line: 'd4 Nf6 Bf4', name: 'London System' },
     { line: 'c4', name: 'English Opening' }
   ];
-  return openings.find(item => san.startsWith(item.line))?.name || (history.length < 2 ? 'Opening not identified yet' : 'Unclassified opening');
+  const matched = openings
+    .filter(item => san === item.line || san.startsWith(item.line + ' '))
+    .sort((a, b) => b.line.length - a.line.length)[0];
+  return matched?.name || (history.length < 2 ? 'Opening not identified yet' : 'Opening not in the small fallback list');
+}
+
+export function scoreFromWhitePerspective(line, sideToMove = 'w') {
+  if (!line) return 0;
+  const score = line.type === 'mate'
+    ? Math.sign(line.score || 0) * 100000
+    : Number(line.score) || 0;
+  return sideToMove === 'w' ? score : -score;
+}
+
+export function moveEvaluationLoss(beforeLine, beforeTurn, afterLine, afterTurn, moverColor) {
+  const beforeWhite = scoreFromWhitePerspective(beforeLine, beforeTurn);
+  const afterWhite = scoreFromWhitePerspective(afterLine, afterTurn);
+  const loss = moverColor === 'w'
+    ? beforeWhite - afterWhite
+    : afterWhite - beforeWhite;
+  return Math.max(0, loss);
 }
 
 export function classifyMove(lossCp) {
